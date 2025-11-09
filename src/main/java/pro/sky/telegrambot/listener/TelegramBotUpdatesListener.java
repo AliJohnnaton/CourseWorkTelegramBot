@@ -3,10 +3,12 @@ package pro.sky.telegrambot.listener;
 import com.pengrad.telegrambot.TelegramBot;
 import com.pengrad.telegrambot.UpdatesListener;
 import com.pengrad.telegrambot.model.Update;
+import com.pengrad.telegrambot.model.request.ParseMode;
+import com.pengrad.telegrambot.request.SendMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import pro.sky.telegrambot.service.NotificationTaskService;
 
 import javax.annotation.PostConstruct;
 import java.util.List;
@@ -14,10 +16,14 @@ import java.util.List;
 @Service
 public class TelegramBotUpdatesListener implements UpdatesListener {
 
-    private Logger logger = LoggerFactory.getLogger(TelegramBotUpdatesListener.class);
+    private final Logger logger = LoggerFactory.getLogger(TelegramBotUpdatesListener.class);
+    private final TelegramBot telegramBot;
+    private final NotificationTaskService notificationTaskService;
 
-    @Autowired
-    private TelegramBot telegramBot;
+    public TelegramBotUpdatesListener(TelegramBot telegramBot, NotificationTaskService notificationTaskService) {
+        this.telegramBot = telegramBot;
+        this.notificationTaskService = notificationTaskService;
+    }
 
     @PostConstruct
     public void init() {
@@ -29,25 +35,23 @@ public class TelegramBotUpdatesListener implements UpdatesListener {
         updates.forEach(update -> {
             logger.info("Processing update: {}", update);
 
-            // Проверяем, что апдейт содержит сообщение (а не, например, фото или callback)
             if (update.message() != null && update.message().text() != null) {
-                String messageText = update.message().text();
-                long chatId = update.message().chat().id();
+                String text = update.message().text();
+                Long chatId = update.message().chat().id();
 
-                // Проверяем, что это команда /start
-                if (messageText.equals("/start")) {
-                    String welcomeText = "Привет! 👋 Я бот-напоминалка.\n" +
-                            "Отправь мне сообщение в формате:\n" +
-                            "01.01.2025 20:00 Сделать домашнюю работу\n" +
-                            "и я напомню тебе об этом в нужное время!";
-
-                    telegramBot.execute(new com.pengrad.telegrambot.request.SendMessage(chatId, welcomeText));
-                    logger.info("Sent welcome message to chat {}", chatId);
+                if ("/start".equals(text)) {
+                    sendMessage(chatId, "Привет! Я бот напоминалка.\n\n Отправь сообщение в формате:\n\n" +
+                            "📅 01.01.2025 20:00 Купить торт");
+                } else {
+                    String response = notificationTaskService.saveNotification(chatId, text);
+                    sendMessage(chatId, response);
                 }
             }
         });
         return UpdatesListener.CONFIRMED_UPDATES_ALL;
     }
 
-
+    private void sendMessage(Long chatId, String text) {
+        telegramBot.execute(new SendMessage(chatId, text).parseMode(ParseMode.HTML));
+    }
 }
